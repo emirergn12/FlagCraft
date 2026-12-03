@@ -269,10 +269,6 @@ k6 run benchmarks/k6-load-test.js
 
 ---
 
-## Roadmap
-
-See [`docs/SAAS_ROADMAP.md`](docs/SAAS_ROADMAP.md) for upcoming SaaS milestones (Admin Dashboard, Multi-Tenant RBAC, Usage Metering & Billing, OpenTelemetry/Prometheus metrics, and Go/Python SDKs).
-
 ## License
 
 MIT

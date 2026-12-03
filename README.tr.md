@@ -269,10 +269,6 @@ k6 run benchmarks/k6-load-test.js
 
 ---
 
-## Yol Haritası
-
-Tam SaaS dönüşüm planı (Admin Dashboard, Multi-Tenant RBAC, Metering & Billing, OpenTelemetry/Prometheus metrikleri ve Go/Python SDK'ları) için [`docs/SAAS_ROADMAP.md`](docs/SAAS_ROADMAP.md) dosyasına bakabilirsiniz.
-
 ## Lisans
 
 MIT
