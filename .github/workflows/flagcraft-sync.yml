@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - "flags.yaml"
+      - ".github/workflows/flagcraft-sync.yml"
+  workflow_dispatch:
 
 jobs:
   sync-flags:
@@ -19,7 +21,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Sync flags.yaml to FlagCraft Control Plane
+      - name: Validate & Sync flags.yaml to FlagCraft Control Plane
         env:
           FLAGCRAFT_URL: ${{ secrets.FLAGCRAFT_URL }}
           FLAGCRAFT_API_KEY: ${{ secrets.FLAGCRAFT_API_KEY }}
@@ -29,12 +31,38 @@ jobs:
           node -e '
             const fs = require("fs");
             const cfg = JSON.parse(fs.readFileSync("flags.json", "utf8"));
-            const baseUrl = (process.env.FLAGCRAFT_URL || "http://localhost:8080").replace(/\/+$/, "");
+            const flags = cfg.flags || [];
+
+            // 1. Validate flags.yaml schema on every run
+            if (!Array.isArray(flags) || flags.length === 0) {
+              console.error("Validation failed: flags.yaml must define a non-empty flags array.");
+              process.exit(1);
+            }
+            for (const f of flags) {
+              if (!f.key || !f.type) {
+                console.error("Validation failed: every flag must have key and type:", f);
+                process.exit(1);
+              }
+              if (typeof f.rollout_percentage === "number" && (f.rollout_percentage < 0 || f.rollout_percentage > 100)) {
+                console.error(`Validation failed: rollout_percentage out of range (0-100) for ${f.key}`);
+                process.exit(1);
+              }
+            }
+            console.log(`Validated flags.yaml successfully (${flags.length} flags).`);
+
+            // 2. Skip remote sync gracefully when FLAGCRAFT_URL secret is not yet configured
+            const rawUrl = (process.env.FLAGCRAFT_URL || "").trim();
+            if (!rawUrl) {
+              console.log("Notice: FLAGCRAFT_URL secret is not configured. Skipping remote Control Plane sync.");
+              process.exit(0);
+            }
+
+            const baseUrl = rawUrl.replace(/\/+$/, "");
             const tenant = cfg.tenant_id || "default-tenant";
             const env = cfg.environment_id || "production";
 
             (async () => {
-              for (const flag of cfg.flags || []) {
+              for (const flag of flags) {
                 const body = JSON.stringify({ ...flag, tenant_id: tenant, environment_id: env });
                 const headers = {
                   "Content-Type": "application/json",
