@@ -1,0 +1,229 @@
+openapi: 3.0.3
+info:
+  title: FlagCraft Feature Management & Governance API
+  version: 1.0.0
+  description: >
+    Real-time Feature Flagging & Dynamic Configuration Platform with microsecond MurmurHash3 evaluation,
+    SSE live streaming, autonomous anomaly auto-rollback, and automated Dead-Flag GitHub PR cleanup.
+
+servers:
+  - url: http://localhost:8080
+    description: Local / Docker Compose server
+
+paths:
+  /health:
+    get:
+      summary: Service health and active SSE connection count
+      responses:
+        "200":
+          description: Service is healthy
+
+  /api/v1/stream:
+    get:
+      summary: Subscribe to real-time SSE flag updates
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: env
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Server-Sent Events stream (`sync`, `flag_update`, `: ping`)
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /api/v1/flags:
+    get:
+      summary: List all flags for a tenant and environment
+      parameters:
+        - $ref: "#/components/parameters/TenantID"
+        - $ref: "#/components/parameters/EnvID"
+      responses:
+        "200":
+          description: List of flags
+    post:
+      summary: Create a new feature flag
+      parameters:
+        - $ref: "#/components/parameters/TenantID"
+        - $ref: "#/components/parameters/EnvID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Flag"
+      responses:
+        "201":
+          description: Flag created
+
+  /api/v1/flags/{key}:
+    get:
+      summary: Get a single feature flag by key
+      parameters:
+        - $ref: "#/components/parameters/FlagKey"
+        - $ref: "#/components/parameters/TenantID"
+        - $ref: "#/components/parameters/EnvID"
+      responses:
+        "200":
+          description: Flag details
+        "404":
+          description: Flag not found
+    put:
+      summary: Update an existing feature flag
+      parameters:
+        - $ref: "#/components/parameters/FlagKey"
+        - $ref: "#/components/parameters/TenantID"
+        - $ref: "#/components/parameters/EnvID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Flag"
+      responses:
+        "200":
+          description: Flag updated
+
+  /api/v1/flags/{key}/toggle:
+    post:
+      summary: Toggle a flag on or off and broadcast via SSE
+      parameters:
+        - $ref: "#/components/parameters/FlagKey"
+        - $ref: "#/components/parameters/TenantID"
+        - $ref: "#/components/parameters/EnvID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled:
+                  type: boolean
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: Flag toggled
+
+  /api/v1/flags/{key}/audit:
+    get:
+      summary: Retrieve audit log history for a flag
+      parameters:
+        - $ref: "#/components/parameters/FlagKey"
+        - $ref: "#/components/parameters/TenantID"
+      responses:
+        "200":
+          description: Audit log records
+
+  /api/v1/evaluate/{key}:
+    post:
+      summary: Evaluate a single feature flag for a user context
+      parameters:
+        - $ref: "#/components/parameters/FlagKey"
+        - $ref: "#/components/parameters/TenantID"
+        - $ref: "#/components/parameters/EnvID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluationContext"
+      responses:
+        "200":
+          description: Evaluation result with duration in nanoseconds
+
+  /api/v1/evaluate:
+    post:
+      summary: Evaluate all flags in an environment for a user context
+      parameters:
+        - $ref: "#/components/parameters/TenantID"
+        - $ref: "#/components/parameters/EnvID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluationContext"
+      responses:
+        "200":
+          description: Map of flag keys to evaluation results
+
+  /api/v1/webhooks/anomalies:
+    post:
+      summary: Receive Sentry, Prometheus Alertmanager, or Custom metric-spike alerts to trigger instant auto-rollback
+      responses:
+        "200":
+          description: Flag rolled back to disabled/0% or resolved alert ignored
+        "401":
+          description: Invalid HMAC-SHA256 signature
+
+  /api/v1/cleanup/scan:
+    post:
+      summary: Trigger an on-demand Dead-Flag scan and GitHub refactoring PR run
+      responses:
+        "200":
+          description: Cleanup scan summary
+
+components:
+  parameters:
+    FlagKey:
+      name: key
+      in: path
+      required: true
+      schema:
+        type: string
+    TenantID:
+      name: tenant_id
+      in: query
+      schema:
+        type: string
+        default: default-tenant
+    EnvID:
+      name: env
+      in: query
+      schema:
+        type: string
+        default: production
+  schemas:
+    Flag:
+      type: object
+      required: [key, type]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+          enum: [BOOLEAN, STRING, NUMBER, JSON]
+        enabled:
+          type: boolean
+        rollout_percentage:
+          type: integer
+          minimum: 0
+          maximum: 100
+        default_value: {}
+    EvaluationContext:
+      type: object
+      properties:
+        user_id:
+          type: string
+        ip:
+          type: string
+        country:
+          type: string
+        role:
+          type: string
+        attributes:
+          type: object
+          additionalProperties: true

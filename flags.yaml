@@ -1,0 +1,61 @@
+# FlagCraft GitOps Configuration-as-Code
+# Changes committed to main automatically sync to FlagCraft via .github/workflows/flagcraft-sync.yml
+tenant_id: default-tenant
+environment_id: production
+
+flags:
+  - key: new-checkout-v2
+    name: New Checkout Flow V2
+    description: Redesigned single-page checkout experience with Murmur3 canary rollout
+    type: BOOLEAN
+    enabled: true
+    rollout_percentage: 25
+    rollout_attribute: userId
+    default_value: false
+    tags:
+      - checkout
+      - revenue-critical
+    rules:
+      - id: rule-vip-early-access
+        order: 1
+        attribute: role
+        operator: IN
+        values: ["vip", "staff", "admin"]
+        serve_value: true
+        enabled: true
+      - id: rule-tr-canary
+        order: 2
+        attribute: country
+        operator: EQUALS
+        values: ["TR"]
+        serve_value: true
+        percentage: 50
+        enabled: true
+
+  - key: ai-search-rerank
+    name: Semantic AI Search Reranker
+    description: Vector-based search result reranking guarded by Prometheus 5xx auto-rollback
+    type: BOOLEAN
+    enabled: true
+    rollout_percentage: 10
+    rollout_attribute: userId
+    default_value: false
+    tags:
+      - search
+      - ml
+
+  - key: loyal-customer-discount
+    name: Loyal Customer Discount Tier
+    description: Dynamic discount string payload based on account tenure
+    type: STRING
+    enabled: true
+    rollout_percentage: 100
+    default_value: "0%"
+    rules:
+      - id: rule-gold-tier
+        order: 1
+        attribute: accountAgeDays
+        operator: GREATER_THAN
+        values: ["365"]
+        serve_value: "25%"
+        enabled: true

@@ -1,0 +1,65 @@
+name: FlagCraft GitOps Sync
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "flags.yaml"
+
+jobs:
+  sync-flags:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Sync flags.yaml to FlagCraft Control Plane
+        env:
+          FLAGCRAFT_URL: ${{ secrets.FLAGCRAFT_URL }}
+          FLAGCRAFT_API_KEY: ${{ secrets.FLAGCRAFT_API_KEY }}
+          FLAGCRAFT_ACTOR: ${{ github.actor }}
+        run: |
+          npx --yes js-yaml flags.yaml > flags.json
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("flags.json", "utf8"));
+            const baseUrl = (process.env.FLAGCRAFT_URL || "http://localhost:8080").replace(/\/+$/, "");
+            const tenant = cfg.tenant_id || "default-tenant";
+            const env = cfg.environment_id || "production";
+
+            (async () => {
+              for (const flag of cfg.flags || []) {
+                const body = JSON.stringify({ ...flag, tenant_id: tenant, environment_id: env });
+                const headers = {
+                  "Content-Type": "application/json",
+                  "X-User-Email": `gitops:${process.env.FLAGCRAFT_ACTOR || "github-actions"}`
+                };
+                if (process.env.FLAGCRAFT_API_KEY) {
+                  headers["X-API-Key"] = process.env.FLAGCRAFT_API_KEY;
+                }
+                let res = await fetch(`${baseUrl}/api/v1/flags/${flag.key}?tenant_id=${tenant}&env=${env}`, {
+                  method: "PUT",
+                  headers,
+                  body
+                });
+                if (res.status === 404) {
+                  res = await fetch(`${baseUrl}/api/v1/flags?tenant_id=${tenant}&env=${env}`, {
+                    method: "POST",
+                    headers,
+                    body
+                  });
+                }
+                if (!res.ok) {
+                  console.error(`Failed syncing ${flag.key}:`, res.status, await res.text());
+                  process.exit(1);
+                }
+                console.log(`Synced flag: ${flag.key} (${res.status})`);
+              }
+            })();
+          '

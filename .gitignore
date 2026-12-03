@@ -1,0 +1,34 @@
+# Binaries
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Go build cache and test
+.gocache/
+.gopath/
+*.test
+*.out
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+flags.json
+
+# Node / TypeScript SDK
+node_modules/
+dist/
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
